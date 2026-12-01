@@ -23,7 +23,7 @@ pauk.crawl('http://example.com');
 ```
 ### Test
 ```
-$ grunt
+$ npm test
 ```
 ## API
 ### new Pauk(config)

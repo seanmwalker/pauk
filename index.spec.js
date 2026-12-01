@@ -1,3 +1,5 @@
+const { describe, test, beforeEach, afterEach, mock } = require('node:test');
+const assert = require('node:assert');
 const Pauk = require('./index');
 
 describe('class Pauk', () => {
@@ -7,25 +9,25 @@ describe('class Pauk', () => {
 	});
 
 	test('is instantiable', () => {
-		expect(pauk).toBeInstanceOf(Pauk);
+		assert.ok(pauk instanceof Pauk);
 	});
 	test('has expected public properties', () => {
-		expect(pauk).toHaveProperty('config');
-		expect(pauk).toHaveProperty('cache');
-		expect(typeof pauk.crawl).toBe('function');
-		expect(typeof pauk.onFinish).toBe('function');
+		assert.ok('config' in pauk);
+		assert.ok('cache' in pauk);
+		assert.strictEqual(typeof pauk.crawl, 'function');
+		assert.strictEqual(typeof pauk.onFinish, 'function');
 	});
 	describe('argument', () => {
 		test('is object merged to config', () => {
 			const args = { foo: 'woof' };
 			const pauk2 = new Pauk(args);
-			expect(pauk2.config).toHaveProperty('foo', args.foo);
+			assert.strictEqual(pauk2.config.foo, args.foo);
 		});
 	});
 	describe('parseUri method', () => {
 		let parsed;
 		test('exists', () => {
-			expect(typeof pauk.parseUri).toBe('function');
+			assert.strictEqual(typeof pauk.parseUri, 'function');
 		});
 		test('throws error if called first time with relative uri', () => {
 			let error;
@@ -34,12 +36,12 @@ describe('class Pauk', () => {
 			} catch (e) {
 				error = e;
 			}
-			expect(parsed).toBeUndefined();
-			expect(error).toBeDefined();
+			assert.strictEqual(parsed, undefined);
+			assert.notStrictEqual(error, undefined);
 		});
 		test('sets host property of the instance on first valid call', () => {
 			parsed = pauk.parseUri('http://www.runbanner.com');
-			expect(parsed.host).toBe('runbanner.com');
+			assert.strictEqual(parsed.host, 'runbanner.com');
 		});
 		test('properly detects external domain', () => {
 			// Ensure this is setup correctly.
@@ -47,56 +49,56 @@ describe('class Pauk', () => {
 
 			parsed = pauk.parseUri('http://www.google.com');
 
-			expect(parsed.external).toBeDefined();
+			assert.notStrictEqual(parsed.external, undefined);
 		});
 		test('removes www from the key', () => {
 			parsed = pauk.parseUri('http://www.runbanner.com/some/path');
-			expect(parsed.host).toBe('runbanner.com');
+			assert.strictEqual(parsed.host, 'runbanner.com');
 		});
 		test('removes search query from the key', () => {
 			parsed = pauk.parseUri('http://www.runbanner.com/some/path?p=234&hello=world');
-			expect(parsed.key).toBe('http://runbanner.com/some/path');
+			assert.strictEqual(parsed.key, 'http://runbanner.com/some/path');
 		});
 		test('protocol argument applied to relative url', () => {
 			pauk.host = 'runbanner.com';
 			parsed = pauk.parseUri('some/path?p=234&hello=world', 'ftp:');
-			expect(parsed.protocol).toBe('ftp:');
+			assert.strictEqual(parsed.protocol, 'ftp:');
 		});
 	});
 	describe('crawl method', () => {
 		let parse, get, uri;
+		const calledWith = (spy, arg) => spy.mock.calls.some((c) => c.arguments[0] === arg);
 		beforeEach(() => {
-			parse = jest.spyOn(pauk, 'parseUri');
-			get = jest.spyOn(pauk, 'getUrl').mockImplementation(() => { });
+			parse = mock.method(pauk, 'parseUri');
+			get = mock.method(pauk, 'getUrl', () => { });
 		});
 		afterEach(() => {
-			parse.mockRestore();
-			get.mockRestore();
+			mock.restoreAll();
 		});
 		test('is calling parseUri and getUrl', () => {
 			uri = 'http://test';
 			pauk.crawl(uri);
-			expect(parse).toHaveBeenCalledWith(uri);
-			expect(get).toHaveBeenCalledWith(parse.mock.results[0].value.key);
+			assert.ok(calledWith(parse, uri));
+			assert.ok(calledWith(get, parse.mock.calls[0].result.key));
 		});
 		test('sets error on wrong uri', () => {
 			uri = 'htpp://test';
 			pauk.crawl(uri);
-			expect(pauk.cache[uri].error).toBeDefined();
+			assert.notStrictEqual(pauk.cache[uri].error, undefined);
 		});
 		test('is calling getUrl only if uri is not cached', () => {
 			uri = 'http://runbanner.com/really/new/path';
 			pauk.crawl(uri);
-			expect(get).toHaveBeenCalledWith(uri);
-			get.mockClear();
+			assert.ok(calledWith(get, uri));
+			get.mock.resetCalls();
 			uri = 'http://runbanner.com/really/new/path';
 			pauk.crawl(uri);
-			expect(get).not.toHaveBeenCalledWith(uri);
+			assert.ok(!calledWith(get, uri));
 		});
 		test("argument 'parent' is added to parents array", () => {
 			uri = 'http://runbanner.com/test';
 			pauk.crawl(uri, 'test');
-			expect(pauk.cache[uri].parents).toContain('test');
+			assert.ok(pauk.cache[uri].parents.includes('test'));
 		});
 	});
 	describe('onResponse method', () => {
@@ -104,32 +106,28 @@ describe('class Pauk', () => {
 
 		beforeEach(() => {
 			pauk.cache = {};
-			parser = jest.spyOn(pauk, 'parser').mockImplementation(() => { });
+			parser = mock.method(pauk, 'parser', () => { });
 			pauk.cache[key] = {};
 		});
 
 		afterEach(() => {
-			parser.mockRestore();
+			mock.restoreAll();
 		});
 
 		test('sets error on request error', () => {
 			pauk.onResponse(new Error('some error'), key);
-			expect(pauk.cache[key].error).toBeDefined();
+			assert.notStrictEqual(pauk.cache[key].error, undefined);
 		});
 		test('sets error when status code not 200', () => {
 			pauk.onResponse(null, key, 401);
-			expect(pauk.cache[key].error).toBeDefined();
+			assert.notStrictEqual(pauk.cache[key].error, undefined);
 		});
 		test('prepares cache on proper response', () => {
 			pauk.onResponse(null, key, 200, '');
-			expect(pauk.cache[key]).toHaveProperty('assets');
-			expect(pauk.cache[key].assets).toHaveProperty('images');
-			expect(pauk.cache[key].assets).toHaveProperty('scripts');
-			expect(pauk.cache[key].assets).toHaveProperty('css');
-			expect(pauk.cache[key].assets).toHaveProperty('other');
-			expect(pauk.cache[key]).toHaveProperty('links');
-			expect(pauk.cache[key]).toHaveProperty('external');
-			expect(parser).toHaveBeenCalledTimes(1);
+			const c = pauk.cache[key];
+			for (const name of ['assets', 'links', 'external']) assert.ok(name in c);
+			for (const name of ['images', 'scripts', 'css', 'other']) assert.ok(name in c.assets);
+			assert.strictEqual(parser.mock.callCount(), 1);
 		});
 	});
 	describe('parser', () => {
@@ -151,36 +149,35 @@ describe('class Pauk', () => {
 		test('img tag', () => {
 			s = '<img src="test.png" />';
 			pauk.parser(s, key);
-			expect(pauk.cache[key].assets.images).toContain('test.png');
+			assert.ok(pauk.cache[key].assets.images.includes('test.png'));
 		});
 		test('script tag', () => {
 			s = '<script src="test.js" />';
 			pauk.parser(s, key);
-			expect(pauk.cache[key].assets.scripts).toContain('test.js');
+			assert.ok(pauk.cache[key].assets.scripts.includes('test.js'));
 		});
 		test('css tag', () => {
 			s = '<link href="test.css" />';
 			pauk.parser(s, key);
-			expect(pauk.cache[key].assets.css).toContain('test.css');
+			assert.ok(pauk.cache[key].assets.css.includes('test.css'));
 		});
 		test('mailto link', () => {
 			s = '<a href="mailto:info@runbanner.com" />';
 			pauk.parser(s, key);
-			expect(pauk.cache[key].assets.other).toContain('mailto:info@runbanner.com');
+			assert.ok(pauk.cache[key].assets.other.includes('mailto:info@runbanner.com'));
 		});
 		test('external link', () => {
 			pauk.host = 'runbanner.com';
 			s = '<a href="http://google.com/" />';
 			pauk.parser(s, key);
-			expect(pauk.cache[key].external).toContain('http://google.com/');
+			assert.ok(pauk.cache[key].external.includes('http://google.com/'));
 		});
 		test('relative link', () => {
 			s = '<a href="http://www.runbanner.com/" />';
 			pauk.parser(s, key);
 			s = '<a href="hello/path" />';
 			pauk.parser(s, key);
-			expect(pauk.cache[key].links).toContain('http://runbanner.com/hello/path');
+			assert.ok(pauk.cache[key].links.includes('http://runbanner.com/hello/path'));
 		});
 	});
 });
-
